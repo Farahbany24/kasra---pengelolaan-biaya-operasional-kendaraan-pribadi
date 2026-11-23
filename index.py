@@ -19,8 +19,11 @@ import getpass
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import shutil
+import string
+import textwrap
 import time
 from datetime import date, datetime
 
@@ -133,7 +136,14 @@ def garis(karakter="=", panjang=None):
     print(karakter * panjang)
 
 
+def bersihkan_layar():
+    """Membersihkan layar supaya tiap menu tampil seperti halaman baru."""
+    os.system("cls" if os.name == "nt" else "clear")
+
+
 def judul(teks):
+    bersihkan_layar()
+    tampilkan_logo()
     print()
     garis()
     print(teks.upper().center(lebar_layar()))
@@ -272,6 +282,9 @@ def input_password_baru(label="Password baru (min. 6 karakter): "):
         if len(pw) < 6:
             print("[!] Password minimal 6 karakter.")
             continue
+        if not password_kuat(pw):
+            print("[!] Password wajib kombinasi huruf, angka, dan simbol.")
+            continue
         ulang = input_password("Ulangi password baru: ")
         if pw != ulang:
             print("[!] Konfirmasi password tidak sama.")
@@ -316,16 +329,118 @@ def konfirmasi(pertanyaan):
         print("[!] Jawab dengan 'y' atau 't'.")
 
 
-def tampilkan_tabel(judul_kolom, baris, lebar):
-    """Mencetak tabel teks sederhana."""
-    def satu_baris(isi):
-        return " | ".join(str(x)[:l].ljust(l) for x, l in zip(isi, lebar))
+def hanya_huruf(teks):
+    """True bila teks hanya berisi huruf (spasi antarkata boleh)."""
+    return re.fullmatch(r"[A-Za-z ]+", teks) is not None
 
-    header = satu_baris(judul_kolom)
-    print(header)
-    print("-" * len(header))
+
+def username_valid(teks):
+    """Username wajib mengandung kombinasi angka dan simbol."""
+    ada_angka = any(c.isdigit() for c in teks)
+    ada_simbol = any(c in string.punctuation for c in teks)
+    return ada_angka and ada_simbol
+
+
+def password_kuat(pw):
+    """Password wajib kombinasi huruf, angka, dan simbol."""
+    ada_huruf = any(c.isalpha() for c in pw)
+    ada_angka = any(c.isdigit() for c in pw)
+    ada_simbol = any(c in string.punctuation for c in pw)
+    return ada_huruf and ada_angka and ada_simbol
+
+
+def tampilkan_ketentuan_akun():
+    print("Ketentuan pengisian:")
+    print("  - Nama lengkap : hanya huruf")
+    print("  - Username     : wajib kombinasi angka dan simbol, tanpa spasi (contoh: budi_01)")
+    print("  - Password     : minimal 6 karakter, wajib kombinasi huruf, angka, dan simbol")
+    print()
+
+
+def input_cek(label, cek, maks=None, boleh_kosong=False):
+    """Input teks yang divalidasi. cek(nilai) -> None bila valid, atau pesan error."""
+    while True:
+        nilai = input_teks(label, maks=maks, boleh_kosong=boleh_kosong)
+        if nilai == "":
+            return ""
+        pesan = cek(nilai)
+        if pesan:
+            print("[!] " + pesan)
+        else:
+            return nilai
+
+
+def nama_kendaraan_dipakai(nama, kecuali_id=None):
+    if kecuali_id is None:
+        hasil = jalankan(
+            "SELECT 1 FROM kendaraan WHERE LOWER(nama_kendaraan) = LOWER(%s)",
+            (nama,), "satu",
+        )
+    else:
+        hasil = jalankan(
+            "SELECT 1 FROM kendaraan WHERE LOWER(nama_kendaraan) = LOWER(%s) "
+            "AND id_kendaraan <> %s",
+            (nama, kecuali_id), "satu",
+        )
+    return hasil is not None
+
+
+def cek_nama_kendaraan(nama, kecuali_id=None):
+    if len(nama) < 5:
+        return "Nama kendaraan minimal 5 karakter."
+    if not re.fullmatch(r"[A-Za-z0-9 ]+", nama):
+        return "Nama kendaraan tidak boleh mengandung simbol."
+    if nama_kendaraan_dipakai(nama, kecuali_id):
+        return "Nama kendaraan sudah terdaftar."
+    return None
+
+
+def cek_jenis(jenis):
+    if jenis.lower() not in ("motor", "mobil"):
+        return "Jenis kendaraan hanya boleh Motor atau Mobil."
+    return None
+
+
+def cek_merek(merek):
+    if len(merek) < 3:
+        return "Merek minimal 3 karakter."
+    if not hanya_huruf(merek):
+        return "Merek hanya boleh berisi huruf (tanpa angka dan simbol)."
+    return None
+
+
+def format_nopol(teks):
+    """Huruf besar + spasi otomatis. 'n1234ab' -> 'N 1234 AB'."""
+    bersih = teks.replace(" ", "").upper()
+    cocok = re.fullmatch(r"([A-Z]{1,2})(\d{1,4})([A-Z]{0,3})", bersih)
+    if cocok:
+        return " ".join(bagian for bagian in cocok.groups() if bagian)
+    return " ".join(teks.upper().split())
+
+
+def cek_nopol(teks, kecuali_id=None):
+    if not re.fullmatch(r"[A-Za-z0-9 ]+", teks):
+        return "Nomor polisi tidak boleh mengandung simbol."
+    if len(teks.replace(" ", "")) < 3:
+        return "Nomor polisi minimal 3 karakter."
+    if nopol_dipakai(format_nopol(teks), kecuali_id):
+        return "Nomor polisi sudah terdaftar."
+    return None
+
+
+def tampilkan_tabel(judul_kolom, baris, lebar):
+    """Mencetak tabel teks. Teks yang panjang dilanjutkan ke baris berikutnya."""
+    def cetak_baris(isi):
+        sel = [textwrap.wrap(str(x), l) or [""] for x, l in zip(isi, lebar)]
+        for n in range(max(len(c) for c in sel)):
+            print(" | ".join((c[n] if n < len(c) else "").ljust(l)
+                             for c, l in zip(sel, lebar)))
+
+    garis_tabel = sum(lebar) + 3 * (len(lebar) - 1)
+    cetak_baris(judul_kolom)
+    print("-" * garis_tabel)
     for b in baris:
-        print(satu_baris(b))
+        cetak_baris(b)
 
 
 # =====================================================================
@@ -356,12 +471,19 @@ def username_dipakai(username, kecuali_id=None):
 
 def registrasi_pemilik():
     judul("Registrasi Pemilik")
+    tampilkan_ketentuan_akun()
     # Ulangi sampai data valid (lengkap & username belum dipakai)
     while True:
         nama = input_teks("Nama lengkap : ", maks=100)
+        if not hanya_huruf(nama):
+            print("[!] Nama lengkap hanya boleh berisi huruf.\n")
+            continue
         username = input_teks("Username     : ", maks=50)
         if " " in username:
             print("[!] Username tidak boleh mengandung spasi.\n")
+            continue
+        if not username_valid(username):
+            print("[!] Username wajib kombinasi angka dan simbol.\n")
             continue
         if username_dipakai(username):
             print("[!] Username sudah digunakan. Coba lagi.\n")
@@ -389,7 +511,7 @@ def registrasi_pemilik():
 def lupa_password():
     judul("Lupa Password Pemilik")
     username = input_teks("Username      : ")
-    kode = input_teks("Kode pemulihan: ").upper()
+    kode = input_teks("Kode pemulihan: ")
 
     baris = jalankan(
         "SELECT id_pengguna, kode_pemulihan_hash FROM pengguna "
@@ -446,26 +568,24 @@ def ambil_kendaraan():
 
 
 def tampilkan_kendaraan(daftar):
+    """Nomor urut 1,2,3,... (bukan ID database)."""
+    baris = [[i, k[1], k[2], k[3], k[4]] for i, k in enumerate(daftar, start=1)]
     tampilkan_tabel(
-        ["ID", "Nama", "Jenis", "Merek", "No. Polisi"],
-        daftar,
+        ["No", "Nama", "Jenis", "Merek", "No. Polisi"],
+        baris,
         [4, 25, 15, 15, 12],
     )
 
 
-def pilih_kendaraan(label="Pilih ID kendaraan: "):
-    """Menampilkan daftar & meminta ID kendaraan valid. None bila tidak ada."""
+def pilih_kendaraan(label="Pilih nomor kendaraan: "):
+    """Menampilkan daftar & meminta nomor kendaraan. None bila tidak ada."""
     daftar = ambil_kendaraan()
     if not daftar:
         print("[!] Belum ada data kendaraan.")
         return None
     tampilkan_kendaraan(daftar)
-    ids = [k[0] for k in daftar]
-    while True:
-        pilihan = input_angka_bulat(label)
-        if pilihan in ids:
-            return next(k for k in daftar if k[0] == pilihan)
-        print("[!] ID kendaraan tidak ditemukan.")
+    nomor = input_angka_bulat(label, 1, len(daftar))
+    return daftar[nomor - 1]  # k[0] tetap id_kendaraan asli di database
 
 
 def nopol_dipakai(nopol, kecuali_id=None):
@@ -484,16 +604,11 @@ def nopol_dipakai(nopol, kecuali_id=None):
 
 
 def tambah_kendaraan():
-    print("\n-- Tambah Kendaraan --")
-    nama = input_teks("Nama kendaraan   : ", maks=100)
-    jenis = input_teks("Jenis (Motor/Mobil): ", maks=50)
-    merek = input_teks("Merek            : ", maks=50)
-    while True:
-        nopol = input_teks("Nomor polisi     : ", maks=15).upper()
-        if nopol_dipakai(nopol):
-            print("[!] Nomor polisi sudah terdaftar.")
-        else:
-            break
+    judul("Tambah Kendaraan")
+    nama = input_cek("Nama kendaraan   : ", cek_nama_kendaraan, maks=100)
+    jenis = input_cek("Jenis (Motor/Mobil): ", cek_jenis, maks=50).capitalize()
+    merek = input_cek("Merek            : ", cek_merek, maks=50)
+    nopol = format_nopol(input_cek("Nomor polisi     : ", cek_nopol, maks=15))
     jalankan(
         "INSERT INTO kendaraan (nama_kendaraan, jenis_kendaraan, merek_kendaraan, "
         "nomor_polisi) VALUES (%s, %s, %s, %s)",
@@ -503,7 +618,7 @@ def tambah_kendaraan():
 
 
 def lihat_kendaraan():
-    print("\n-- Daftar Kendaraan --")
+    judul("Daftar Kendaraan")
     daftar = ambil_kendaraan()
     if not daftar:
         print("[!] Belum ada data kendaraan.")
@@ -512,20 +627,22 @@ def lihat_kendaraan():
 
 
 def ubah_kendaraan():
-    print("\n-- Ubah Kendaraan --")
+    judul("Ubah Kendaraan")
     k = pilih_kendaraan()
     if k is None:
         return
     print("\nKosongkan input jika tidak ingin mengubah bagian tersebut.")
-    nama = input_teks(f"Nama [{k[1]}]: ", maks=100, boleh_kosong=True) or k[1]
-    jenis = input_teks(f"Jenis [{k[2]}]: ", maks=50, boleh_kosong=True) or k[2]
-    merek = input_teks(f"Merek [{k[3]}]: ", maks=50, boleh_kosong=True) or k[3]
-    while True:
-        nopol = input_teks(f"No. polisi [{k[4]}]: ", maks=15, boleh_kosong=True).upper() or k[4]
-        if nopol_dipakai(nopol, kecuali_id=k[0]):
-            print("[!] Nomor polisi sudah dipakai kendaraan lain.")
-        else:
-            break
+    nama = input_cek(f"Nama [{k[1]}]: ",
+                     lambda x: cek_nama_kendaraan(x, k[0]),
+                     maks=100, boleh_kosong=True) or k[1]
+    jenis = input_cek(f"Jenis (Motor/Mobil) [{k[2]}]: ", cek_jenis,
+                      maks=50, boleh_kosong=True).capitalize() or k[2]
+    merek = input_cek(f"Merek [{k[3]}]: ", cek_merek,
+                      maks=50, boleh_kosong=True) or k[3]
+    nopol_isi = input_cek(f"No. polisi [{k[4]}]: ",
+                          lambda x: cek_nopol(x, k[0]),
+                          maks=15, boleh_kosong=True)
+    nopol = format_nopol(nopol_isi) if nopol_isi else k[4]
     jalankan(
         "UPDATE kendaraan SET nama_kendaraan=%s, jenis_kendaraan=%s, "
         "merek_kendaraan=%s, nomor_polisi=%s WHERE id_kendaraan=%s",
@@ -535,8 +652,8 @@ def ubah_kendaraan():
 
 
 def hapus_kendaraan():
-    print("\n-- Hapus Kendaraan --")
-    k = pilih_kendaraan("Pilih ID kendaraan yang dihapus: ")
+    judul("Hapus Kendaraan")
+    k = pilih_kendaraan("Pilih nomor kendaraan yang dihapus: ")
     if k is None:
         return
     if not konfirmasi(f"Yakin hapus kendaraan '{k[1]}' ({k[4]})?"):
@@ -586,7 +703,7 @@ def ambil_anggota():
     )
 
 
-def pilih_anggota(label="Pilih nomor anggota: "):
+def pilih_anggota(label="Pilih nomor anggota (0 = batal): "):
     """Menampilkan anggota dengan nomor urut 1,2,3,... lalu memilih salah satu."""
     daftar = ambil_anggota()
     if not daftar:
@@ -594,17 +711,27 @@ def pilih_anggota(label="Pilih nomor anggota: "):
         return None
     baris = [[i, a[1], a[2]] for i, a in enumerate(daftar, start=1)]
     tampilkan_tabel(["No", "Nama Lengkap", "Username"], baris, [4, 30, 20])
-    nomor = input_angka_bulat(label, 1, len(daftar))
+    nomor = input_angka_bulat(label, 0, len(daftar))
+    if nomor == 0:
+        print("\nDibatalkan.")
+        return None
     return daftar[nomor - 1]  # a[0] tetap id_pengguna asli di database
 
 
 def buat_akun_anggota():
-    print("\n-- Buat Akun Anggota --")
-    nama = input_teks("Nama lengkap: ", maks=100)
+    judul("Buat Akun Anggota")
+    tampilkan_ketentuan_akun()
+    while True:
+        nama = input_teks("Nama lengkap: ", maks=100)
+        if hanya_huruf(nama):
+            break
+        print("[!] Nama lengkap hanya boleh berisi huruf.")
     while True:
         username = input_teks("Username    : ", maks=50)
         if " " in username:
             print("[!] Username tidak boleh mengandung spasi.")
+        elif not username_valid(username):
+            print("[!] Username wajib kombinasi angka dan simbol.")
         elif username_dipakai(username):
             print("[!] Username sudah digunakan.")
         else:
@@ -619,6 +746,7 @@ def buat_akun_anggota():
 
 
 def lihat_anggota():
+    judul("Daftar Pemilik dan Anggota Keluarga")
     # Tabel 1: pemilik kendaraan
     print("\n-- Pemilik Kendaraan --")
     pemilik = jalankan(
@@ -639,7 +767,7 @@ def lihat_anggota():
 
 
 def ubah_anggota():
-    print("\n-- Ubah Data Anggota --")
+    judul("Ubah Data Anggota")
     a = pilih_anggota()
     if a is None:
         return
@@ -661,8 +789,8 @@ def ubah_anggota():
 
 
 def hapus_anggota():
-    print("\n-- Hapus Akun Anggota --")
-    a = pilih_anggota("Pilih nomor anggota yang dihapus: ")
+    judul("Hapus Akun Anggota")
+    a = pilih_anggota("Pilih nomor anggota yang dihapus (0 = batal): ")
     if a is None:
         return
     if not konfirmasi(f"Yakin hapus akun '{a[1]}' ({a[2]})?"):
@@ -687,11 +815,11 @@ def verifikasi_password(pengguna, label="Masukkan password Anda untuk verifikasi
 
 
 def reset_password_anggota(pemilik):
-    print("\n-- Reset Password Anggota --")
+    judul("Reset Password Anggota")
     if not verifikasi_password(pemilik, "Password pemilik (verifikasi): "):
         print("\n[!] Password pemilik salah.")
         return
-    a = pilih_anggota("Pilih nomor anggota: ")
+    a = pilih_anggota("Pilih nomor anggota (0 = batal): ")
     if a is None:
         return
     password_baru = input_password_baru(f"Password baru untuk {a[2]} (min. 6 karakter): ")
@@ -757,12 +885,8 @@ def catat_pengeluaran(pengguna):
 
     print("\nDaftar kendaraan:")
     tampilkan_kendaraan(daftar)
-    ids = [k[0] for k in daftar]
-    while True:
-        id_kendaraan = input_angka_bulat("Pilih ID kendaraan: ")
-        if id_kendaraan in ids:
-            break
-        print("[!] ID kendaraan tidak ditemukan.")
+    nomor_kendaraan = input_angka_bulat("Pilih nomor kendaraan: ", 1, len(daftar))
+    id_kendaraan = daftar[nomor_kendaraan - 1][0]
 
     jalankan(
         "INSERT INTO pengeluaran (tanggal_transaksi, kategori_biaya, nominal_biaya, "
@@ -801,8 +925,8 @@ def ambil_riwayat(id_pencatat=None):
 
 def tampilkan_riwayat(data):
     baris = []
-    for r in data:
-        baris.append([r[0], r[1].strftime("%Y-%m-%d"), r[2], rupiah(r[3]),
+    for i, r in enumerate(data, start=1):
+        baris.append([i, r[1].strftime("%Y-%m-%d"), r[2], rupiah(r[3]),
                       r[4], r[5], r[6]])
     tampilkan_tabel(
         ["No", "Tanggal", "Kategori", "Nominal", "Keterangan", "Kendaraan", "Pencatat"],
@@ -840,12 +964,10 @@ def hapus_catatan():
     tampilkan_riwayat(data)
     nomor = input_angka_bulat("\nMasukkan nomor catatan yang dihapus: ")
 
-    # Cek apakah nomor terdaftar
+    # Cek apakah nomor terdaftar (nomor urut tabel, bukan ID database)
     ditemukan = None
-    for r in data:
-        if r[0] == nomor:
-            ditemukan = r
-            break
+    if 1 <= nomor <= len(data):
+        ditemukan = data[nomor - 1]
     if ditemukan is None:
         print("\n[!] Nomor catatan tidak ditemukan.")
         jeda()
@@ -858,7 +980,7 @@ def hapus_catatan():
         jeda()
         return
 
-    jalankan("DELETE FROM pengeluaran WHERE id_pengeluaran = %s", (nomor,))
+    jalankan("DELETE FROM pengeluaran WHERE id_pengeluaran = %s", (ditemukan[0],))
     print("\n[✓] Catatan berhasil dihapus.")
     jeda()
 
@@ -869,12 +991,11 @@ def hapus_catatan():
 def ubah_password(pengguna):
     judul("Ubah Password")
 
-    # Khusus pemilik: verifikasi password dulu sebelum masuk menu
-    if pengguna["peran"] == "pemilik":
-        if not verifikasi_password(pengguna):
-            print("\n[!] Verifikasi gagal. Password salah.")
-            jeda()
-            return
+    # Verifikasi password dulu (pemilik dan anggota)
+    if not verifikasi_password(pengguna):
+        print("\n[!] Verifikasi gagal. Password salah.")
+        jeda()
+        return
 
     lama = input_password("Password lama : ")
     baris = jalankan(
@@ -1005,7 +1126,8 @@ def menu_pemilik(pengguna):
             print("\nAnda telah logout.")
             return
         else:
-            print("[!] Pilihan tidak valid.")
+            print("[!] Pilihan tidak valid. Masukkan angka sesuai menu.")
+            jeda()
 
 
 def menu_anggota_keluarga(pengguna):
@@ -1028,7 +1150,8 @@ def menu_anggota_keluarga(pengguna):
             print("\nAnda telah logout.")
             return
         else:
-            print("[!] Pilihan tidak valid.")
+            print("[!] Pilihan tidak valid. Masukkan angka sesuai menu.")
+            jeda()
 
 
 # =====================================================================
@@ -1036,7 +1159,6 @@ def menu_anggota_keluarga(pengguna):
 # =====================================================================
 def menu_awal():
     while True:
-        tampilkan_logo()
         judul("KASRA - Pencatatan Biaya Kendaraan")
         pemilik_ada = ada_pemilik()
 
@@ -1053,7 +1175,8 @@ def menu_awal():
         nomor = input("Pilih: ").strip()
 
         if not nomor.isdigit() or not (1 <= int(nomor) <= len(pilihan_menu)):
-            print("[!] Pilihan tidak valid.")
+            print("[!] Pilihan tidak valid. Masukkan angka sesuai menu.")
+            jeda()
             continue
 
         aksi = pilihan_menu[int(nomor) - 1][1]
