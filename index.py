@@ -30,7 +30,7 @@ from datetime import date, datetime
 import psycopg2
 
 # =====================================================================
-# KONFIGURASI DATABASE (bisa diubah lewat environment variable)
+# KONFIGURASI DATABASE (bisa diubah lewat environment variable) ----
 # =====================================================================
 DB_CONFIG = {
     "host": "localhost",
@@ -868,6 +868,7 @@ def pilih_kategori():
         print(f"  {i}. {nama}")
     nomor = input_angka_bulat("Pilih kategori: ", 1, len(KATEGORI))
     return KATEGORI[nomor - 1]
+
 
 
 def catat_pengeluaran(pengguna):
