@@ -252,6 +252,7 @@ def jeda():
 
 
 def rupiah(angka):
+    """Mengubah nominal angka ke dalam format rupiah"""
     return "Rp" + f"{angka:,}".replace(",", ".")
 
 
