@@ -1,4 +1,3 @@
-[README.md](https://github.com/user-attachments/files/36312003/README.md)
 # KASRA — Pengelolaan Biaya Operasional Kendaraan Pribadi
 
 **KASRA** adalah aplikasi berbasis console (terminal) untuk mencatat dan mengelola biaya operasional kendaraan pribadi, seperti bahan bakar, parkir, tol, pajak, dan perawatan. Aplikasi ini ditulis dengan Python dan menyimpan data di PostgreSQL.
